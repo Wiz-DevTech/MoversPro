@@ -1,0 +1,118 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  phone     String?
+  role      String   @default("customer") // customer | admin | driver
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  jobs      Job[]
+  drives    Job[]    @relation("DriverJobs")
+  messages  ChatMessage[]
+}
+
+model Job {
+  id              String      @id @default(cuid())
+  customerId      String
+  driverId        String?
+  status          String      @default("pending") // pending | scheduled | heading_to | working | completed | invoiced
+  pickupAddress   String
+  dropoffAddress  String
+  moveType        String      @default("standard") // standard | heavy
+  scheduledDate   DateTime?
+  estimatedTotal  Float       @default(0)
+  actualTotal     Float       @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  customer        User        @relation(fields: [customerId], references: [id])
+  driver          User?       @relation("DriverJobs", fields: [driverId], references: [id])
+  pricing         JobPricing?
+  invoice         Invoice?
+  messages        ChatMessage[]
+  driverLocations DriverLocation[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([driverId])
+}
+
+model JobPricing {
+  id                String  @id @default(cuid())
+  jobId             String  @unique
+  laborHoursEst     Float   @default(0)
+  laborHoursActual  Float   @default(0)
+  mileageEst        Float   @default(0)
+  mileageActual     Float   @default(0)
+  truckFee          Float   @default(0)
+  stairsFee         Float   @default(0)
+  assemblyFee       Float   @default(0)
+  heavyFee          Float   @default(0)
+  laborRate         Float   @default(100)
+  minLabor          Float   @default(200)
+  mileageRate       Float   @default(1.5)
+  hasStairs         Boolean @default(false)
+  assemblyCount     Int     @default(0)
+  ownTruck          Boolean @default(false)
+
+  job               Job     @relation(fields: [jobId], references: [id])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  jobId         String   @unique
+  depositPaid   Boolean  @default(false)
+  depositAmount Float    @default(0)
+  finalPaid     Boolean  @default(false)
+  paymentMethod String?  // stripe | paypal | cashapp | cash
+  finalizedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  job           Job      @relation(fields: [jobId], references: [id])
+}
+
+model DriverLocation {
+  id        String   @id @default(cuid())
+  driverId  String
+  jobId     String
+  lat       Float
+  lng       Float
+  updatedAt DateTime @default(now())
+
+  job       Job      @relation(fields: [jobId], references: [id])
+
+  @@index([driverId])
+  @@index([jobId])
+}
+
+model ChatMessage {
+  id          String    @id @default(cuid())
+  jobId       String?
+  senderRole  String    // customer | admin | driver | system
+  message     String
+  isAiReply  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  sender      User?     @relation(fields: [senderId], references: [id])
+  senderId    String
+  job         Job?      @relation(fields: [jobId], references: [id])
+
+  @@index([jobId])
+  @@index([senderId])
+}
